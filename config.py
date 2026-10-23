@@ -9,8 +9,8 @@ def env_bool(name, default=True):
 
 # Per-symbol risk profiles (SL distances tuned for healthy M5 breathing room)
 _DEFAULT_PROFILES = {
-    "XAUUSD": {"min_sl": 1.50, "max_sl": 2.60, "max_spread": 0.35, "be_lock": 0.15},
-    "GBPJPY": {"min_sl": 0.20, "max_sl": 0.35, "max_spread": 0.050, "be_lock": 0.04},
+    "XAUUSD": {"min_sl": 1.50, "max_sl": 2.60, "max_spread": 0.35, "be_lock": 0.35},
+    "GBPJPY": {"min_sl": 0.20, "max_sl": 0.35, "max_spread": 0.050, "be_lock": 0.040},
 }
 
 @dataclass(frozen=True)
@@ -61,8 +61,8 @@ class Config:
 
     # Auto Break-Even & Trailing Stop management
     use_break_even: bool = env_bool("USE_BREAK_EVEN", True)
-    break_even_trigger_rr: float = float(os.getenv("BREAK_EVEN_TRIGGER_RR", "0.6"))
-    break_even_lock_points: float = float(os.getenv("BREAK_EVEN_LOCK_POINTS", "0.15"))
+    break_even_trigger_rr: float = float(os.getenv("BREAK_EVEN_TRIGGER_RR", "1.0"))
+    break_even_lock_points: float = float(os.getenv("BREAK_EVEN_LOCK_POINTS", "0.35"))
     use_trailing_stop: bool = env_bool("USE_TRAILING_STOP", True)
     trailing_stop_trigger_rr: float = float(os.getenv("TRAILING_STOP_TRIGGER_RR", "1.0"))
     max_trade_duration_minutes: int = int(os.getenv("MAX_TRADE_DURATION_MINUTES", "90"))

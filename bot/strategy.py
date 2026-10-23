@@ -73,6 +73,9 @@ def analyze(frames, cfg, profile=None):
     m15_bullish = last_m15["close"] > last_m15["ema_mid"] and last_m15["ema_mid"] > last_m15["ema_slow"]
     m15_bearish = last_m15["close"] < last_m15["ema_mid"] and last_m15["ema_mid"] < last_m15["ema_slow"]
 
+    is_strong_bull_trend = (regime_info.get("regime") == "TRENDING_BULL") or (h1_trend == "BULLISH" and (h4_strong_bull or m15_bullish))
+    is_strong_bear_trend = (regime_info.get("regime") == "TRENDING_BEAR") or (h1_trend == "BEARISH" and (h4_strong_bear or m15_bearish))
+
     # Liquidity sweeps & Structure shift on closed candles
     sweep_m15 = liquidity_sweep(m15_closed, lookback=15, check_bars=3)
     sweep_m5 = liquidity_sweep(m5_closed, lookback=15, check_bars=3)
@@ -150,16 +153,24 @@ def analyze(frames, cfg, profile=None):
         step2_buy_pts += 10
         step2_buy_notes.append("M5 pulled into EMA20/50 value pocket (+10)")
 
-    # Directional RSI Evaluation for BUY (recovery zone includes near-oversold bounces like 30-35)
-    if 30 <= rsi <= 60:
-        step2_buy_pts += 10
-        step2_buy_notes.append(f"RSI={rsi:.1f} prime recovery zone (+10)")
-    elif rsi >= 75:
-        step2_buy_pts -= 10
-        step2_buy_notes.append(f"Contra: RSI={rsi:.1f} deeply overbought (buying into exhaustion) (-10)")
-    elif rsi >= 70:
-        step2_buy_pts -= 5
-        step2_buy_notes.append(f"Contra: RSI={rsi:.1f} overbought (-5)")
+    # Directional RSI Evaluation for BUY
+    if is_strong_bull_trend:
+        if 35 <= rsi <= 72:
+            step2_buy_pts += 10
+            step2_buy_notes.append(f"RSI={rsi:.1f} trend momentum zone (+10)")
+        elif rsi >= 80:
+            step2_buy_pts -= 10
+            step2_buy_notes.append(f"Contra: RSI={rsi:.1f} deeply overbought (-10)")
+    else:
+        if 30 <= rsi <= 60:
+            step2_buy_pts += 10
+            step2_buy_notes.append(f"RSI={rsi:.1f} prime recovery zone (+10)")
+        elif rsi >= 75:
+            step2_buy_pts -= 10
+            step2_buy_notes.append(f"Contra: RSI={rsi:.1f} deeply overbought (buying into exhaustion) (-10)")
+        elif rsi >= 70:
+            step2_buy_pts -= 5
+            step2_buy_notes.append(f"Contra: RSI={rsi:.1f} overbought (-5)")
 
     recent_m5_highs = m5_closed["high"].iloc[-3:].max()
     tested_value_zone_sell = (
@@ -173,16 +184,24 @@ def analyze(frames, cfg, profile=None):
         step2_sell_pts += 10
         step2_sell_notes.append("M5 pulled into EMA20/50 value pocket (+10)")
 
-    # Directional RSI Evaluation for SELL (oversold conditions penalize fresh short entries)
-    if 40 <= rsi <= 70:
-        step2_sell_pts += 10
-        step2_sell_notes.append(f"RSI={rsi:.1f} prime short zone (+10)")
-    if rsi <= 25:
-        step2_sell_pts -= 10
-        step2_sell_notes.append(f"Contra: RSI={rsi:.1f} deeply oversold (selling into exhaustion) (-10)")
-    elif rsi <= 30:
-        step2_sell_pts -= 5
-        step2_sell_notes.append(f"Contra: RSI={rsi:.1f} oversold (-5)")
+    # Directional RSI Evaluation for SELL
+    if is_strong_bear_trend:
+        if 28 <= rsi <= 65:
+            step2_sell_pts += 10
+            step2_sell_notes.append(f"RSI={rsi:.1f} trend momentum continuation (+10)")
+        elif rsi <= 20:
+            step2_sell_pts -= 10
+            step2_sell_notes.append(f"Contra: RSI={rsi:.1f} deeply oversold (-10)")
+    else:
+        if 40 <= rsi <= 70:
+            step2_sell_pts += 10
+            step2_sell_notes.append(f"RSI={rsi:.1f} prime short zone (+10)")
+        if rsi <= 25:
+            step2_sell_pts -= 10
+            step2_sell_notes.append(f"Contra: RSI={rsi:.1f} deeply oversold (selling into exhaustion) (-10)")
+        elif rsi <= 30:
+            step2_sell_pts -= 5
+            step2_sell_notes.append(f"Contra: RSI={rsi:.1f} oversold (-5)")
 
     # Clamp Step 2 points strictly within [0, 20]
     raw_step2_buy = step2_buy_pts
@@ -248,14 +267,18 @@ def analyze(frames, cfg, profile=None):
         step3_buy_pts += 5
         step3_buy_notes.append(f"50% Equilibrium Discount Fill (Eq={bull_eq:.3f}) (+5)")
     elif bull_eq is not None and current_price > bull_eq:
-        step3_buy_pts -= 10
-        step3_buy_notes.append(f"Contra: Buying in Premium (Eq={bull_eq:.3f}) (-10)")
+        if not is_strong_bull_trend:
+            step3_buy_pts -= 10
+            step3_buy_notes.append(f"Contra: Buying in Premium (Eq={bull_eq:.3f}) (-10)")
 
     # Anti-Confluence Penalties for BUY
     if active_ob and active_ob["type"] == "BEARISH_OB":
         step3_buy_pts -= 20
         step3_buy_notes.append(f"Contra: Testing {active_ob['tf']} Bearish Order Block supply (-20)")
-    elif (fvg_m5 and fvg_m5["type"] == "BEARISH_FVG") or (fvg_m15 and fvg_m15["type"] == "BEARISH_FVG"):
+    elif fvg_m15 and fvg_m15["type"] == "BEARISH_FVG":
+        step3_buy_pts -= 10
+        step3_buy_notes.append("Contra: Testing M15 Bearish FVG resistance (-10)")
+    elif not is_strong_bull_trend and fvg_m5 and fvg_m5["type"] == "BEARISH_FVG":
         step3_buy_pts -= 10
         step3_buy_notes.append("Contra: Testing Bearish FVG resistance (-10)")
 
@@ -329,14 +352,18 @@ def analyze(frames, cfg, profile=None):
         step3_sell_pts += 5
         step3_sell_notes.append(f"50% Equilibrium Premium Fill (Eq={bear_eq:.3f}) (+5)")
     elif bear_eq is not None and current_price < bear_eq:
-        step3_sell_pts -= 10
-        step3_sell_notes.append(f"Contra: Selling in Discount (Eq={bear_eq:.3f}) (-10)")
+        if not is_strong_bear_trend:
+            step3_sell_pts -= 10
+            step3_sell_notes.append(f"Contra: Selling in Discount (Eq={bear_eq:.3f}) (-10)")
 
     # Anti-Confluence Penalties for SELL
     if active_ob and active_ob["type"] == "BULLISH_OB":
         step3_sell_pts -= 20
         step3_sell_notes.append(f"Contra: Testing {active_ob['tf']} Bullish Order Block demand (-20)")
-    elif (fvg_m5 and fvg_m5["type"] == "BULLISH_FVG") or (fvg_m15 and fvg_m15["type"] == "BULLISH_FVG"):
+    elif fvg_m15 and fvg_m15["type"] == "BULLISH_FVG":
+        step3_sell_pts -= 10
+        step3_sell_notes.append("Contra: Testing M15 Bullish FVG demand (-10)")
+    elif not is_strong_bear_trend and fvg_m5 and fvg_m5["type"] == "BULLISH_FVG":
         step3_sell_pts -= 10
         step3_sell_notes.append("Contra: Testing Bullish FVG demand (-10)")
 

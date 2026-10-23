@@ -1,16 +1,23 @@
 import pandas as pd
 
+import numpy as np
+
 def swing_points(df, lookback=3):
-    x = df.copy()
+    if len(df) < (lookback * 2 + 1):
+        return [], []
+
+    highs_arr = df["high"].values
+    lows_arr = df["low"].values
+    n = len(highs_arr)
     highs, lows = [], []
 
-    for i in range(lookback, len(x) - lookback):
-        h = x["high"].iloc[i]
-        l = x["low"].iloc[i]
+    for i in range(lookback, n - lookback):
+        h = highs_arr[i]
+        l = lows_arr[i]
 
-        if h == x["high"].iloc[i - lookback : i + lookback + 1].max():
+        if h == highs_arr[i - lookback : i + lookback + 1].max():
             highs.append((i, float(h)))
-        if l == x["low"].iloc[i - lookback : i + lookback + 1].min():
+        if l == lows_arr[i - lookback : i + lookback + 1].min():
             lows.append((i, float(l)))
 
     return highs, lows
@@ -58,68 +65,98 @@ def liquidity_sweep(df, lookback=15, check_bars=3):
     if len(df) < lookback + check_bars + 1:
         return None
 
+    highs = df["high"].values
+    lows = df["low"].values
+    closes = df["close"].values
+    n = len(df)
+
     # Reference window before the recent candles
-    ref_window = df.iloc[-(lookback + check_bars) : -check_bars]
-    ref_high = float(ref_window["high"].max())
-    ref_low = float(ref_window["low"].min())
+    ref_high = float(highs[-(lookback + check_bars) : -check_bars].max())
+    ref_low = float(lows[-(lookback + check_bars) : -check_bars].min())
 
-    recent_candles = df.iloc[-check_bars:]
+    for idx in range(check_bars):
+        candle_idx = n - check_bars + idx
+        c_high = float(highs[candle_idx])
+        c_low = float(lows[candle_idx])
+        c_close = float(closes[candle_idx])
 
-    for idx, (_, candle) in enumerate(recent_candles.iterrows()):
         # High sweep: pierced above reference high but closed back below it
-        if candle["high"] > ref_high and candle["close"] < ref_high:
+        if c_high > ref_high and c_close < ref_high:
             return {"type": "HIGH_SWEEP", "level": ref_high, "bars_ago": check_bars - idx}
 
         # Low sweep: pierced below reference low but closed back above it
-        if candle["low"] < ref_low and candle["close"] > ref_low:
+        if c_low < ref_low and c_close > ref_low:
             return {"type": "LOW_SWEEP", "level": ref_low, "bars_ago": check_bars - idx}
 
     return None
 
 def structure_shift(df, check_bars=3):
     """
-    Detects a Market Structure Shift (MSS) on recent closed candles.
+    Detects a true Market Structure Shift (MSS) on recent closed candles.
+    A Bullish MSS requires a recent candle close above the most recent confirmed swing high.
+    A Bearish MSS requires a recent candle close below the most recent confirmed swing low.
     """
-    if len(df) < check_bars + 3:
+    if len(df) < 15:
         return None
 
-    for i in range(1, check_bars + 1):
-        c = df.iloc[-i]
-        a = df.iloc[-(i + 2)]
-        b = df.iloc[-(i + 1)]
+    highs, lows = swing_points(df, lookback=2)
+    recent_closes = df["close"].values[-check_bars:]
 
-        if c["close"] > max(a["high"], b["high"]):
-            return "BULLISH_MSS"
-        if c["close"] < min(a["low"], b["low"]):
-            return "BEARISH_MSS"
+    if highs:
+        last_swing_high = highs[-1][1]
+        last_high_idx = highs[-1][0]
+        if last_high_idx < (len(df) - 1):
+            if any(c > last_swing_high for c in recent_closes):
+                return "BULLISH_MSS"
+
+    if lows:
+        last_swing_low = lows[-1][1]
+        last_low_idx = lows[-1][0]
+        if last_low_idx < (len(df) - 1):
+            if any(c < last_swing_low for c in recent_closes):
+                return "BEARISH_MSS"
 
     return None
 
 def detect_fvg(df, lookback=12):
     """
-    Scans recent closed candles for active 3-candle Fair Value Gaps (FVG imbalances).
-    Checks if the latest closed candle is testing or inside an active FVG zone.
+    Scans recent closed candles for active, unmitigated 3-candle Fair Value Gaps (FVG imbalances).
+    Checks if the latest closed candle is currently testing or inside an active, valid FVG zone.
     Returns dict with FVG details or None.
     """
     if len(df) < lookback + 3:
         return None
 
-    last_candle = df.iloc[-1]
-    curr_low = float(last_candle["low"])
-    curr_high = float(last_candle["high"])
-    curr_close = float(last_candle["close"])
+    highs = df["high"].values
+    lows = df["low"].values
+    closes = df["close"].values
+    n = len(df)
+
+    curr_low = float(lows[-1])
+    curr_high = float(highs[-1])
+    curr_close = float(closes[-1])
 
     # Scan from 2 bars ago back to lookback
-    for i in range(2, min(lookback, len(df) - 3)):
-        c1 = df.iloc[-(i + 2)]
-        c2 = df.iloc[-(i + 1)]
-        c3 = df.iloc[-i]
+    for i in range(2, min(lookback, n - 3)):
+        c1_idx = n - (i + 2)
+        c2_idx = n - (i + 1)
+        c3_idx = n - i
+
+        c1_high = float(highs[c1_idx])
+        c1_low = float(lows[c1_idx])
+        c3_high = float(highs[c3_idx])
+        c3_low = float(lows[c3_idx])
 
         # Bullish FVG: c3 low > c1 high
-        c1_high = float(c1["high"])
-        c3_low = float(c3["low"])
         if c3_low > c1_high:
-            # Bullish gap zone is between c1_high and c3_low
+            # Check mitigation: intervening candles between c3 and latest bar
+            intervening_closes = closes[c3_idx + 1 : -1]
+            if len(intervening_closes) > 0 and (intervening_closes < c1_high).any():
+                continue
+            intervening_lows = lows[c3_idx + 1 : -1]
+            if len(intervening_lows) > 0 and (intervening_lows <= c1_high).any():
+                continue
+
             # Check if recent price tested into this gap
             if curr_low <= c3_low and curr_close >= c1_high:
                 return {
@@ -131,10 +168,15 @@ def detect_fvg(df, lookback=12):
                 }
 
         # Bearish FVG: c3 high < c1 low
-        c1_low = float(c1["low"])
-        c3_high = float(c3["high"])
         if c3_high < c1_low:
-            # Bearish gap zone is between c3_high and c1_low
+            # Check mitigation: intervening candles between c3 and latest bar
+            intervening_closes = closes[c3_idx + 1 : -1]
+            if len(intervening_closes) > 0 and (intervening_closes > c1_low).any():
+                continue
+            intervening_highs = highs[c3_idx + 1 : -1]
+            if len(intervening_highs) > 0 and (intervening_highs >= c1_low).any():
+                continue
+
             # Check if recent price tested into this gap
             if curr_high >= c3_high and curr_close <= c1_low:
                 return {
@@ -155,20 +197,33 @@ def detect_order_blocks(htf_df, current_price: float, lookback=25, tf_name="H1")
     if len(htf_df) < lookback + 3:
         return None
 
-    bodies = (htf_df["close"] - htf_df["open"]).abs()
-    avg_body = float(bodies.iloc[-lookback:].mean()) if len(bodies) > 0 else 0.001
+    closes = htf_df["close"].values
+    opens = htf_df["open"].values
+    highs = htf_df["high"].values
+    lows = htf_df["low"].values
+    n = len(htf_df)
 
-    for i in range(2, min(lookback, len(htf_df) - 3)):
-        candle = htf_df.iloc[-(i + 1)]
-        next_candle = htf_df.iloc[-i]
+    bodies = np.abs(closes - opens)
+    avg_body = float(bodies[-lookback:].mean()) if len(bodies) > 0 else 0.001
 
-        next_body = abs(float(next_candle["close"]) - float(next_candle["open"]))
+    for i in range(2, min(lookback, n - 3)):
+        c_idx = n - (i + 1)
+        next_idx = n - i
+
+        c_close = closes[c_idx]
+        c_open = opens[c_idx]
+        c_high = highs[c_idx]
+        c_low = lows[c_idx]
+
+        next_close = closes[next_idx]
+        next_open = opens[next_idx]
+        next_body = abs(next_close - next_open)
 
         # Bullish OB: Bearish candle followed by strong bullish displacement
-        if candle["close"] < candle["open"] and next_candle["close"] > next_candle["open"]:
-            if next_body >= 1.2 * avg_body and next_candle["close"] > candle["high"]:
-                ob_top = float(candle["high"])
-                ob_bottom = float(candle["low"])
+        if c_close < c_open and next_close > next_open:
+            if next_body >= 1.2 * avg_body and next_close > c_high:
+                ob_top = float(c_high)
+                ob_bottom = float(c_low)
                 tolerance = 0.1 * (ob_top - ob_bottom)
                 if (ob_bottom - tolerance) <= current_price <= (ob_top + tolerance):
                     return {
@@ -180,10 +235,10 @@ def detect_order_blocks(htf_df, current_price: float, lookback=25, tf_name="H1")
                     }
 
         # Bearish OB: Bullish candle followed by strong bearish displacement
-        if candle["close"] > candle["open"] and next_candle["close"] < next_candle["open"]:
-            if next_body >= 1.2 * avg_body and next_candle["close"] < candle["low"]:
-                ob_top = float(candle["high"])
-                ob_bottom = float(candle["low"])
+        if c_close > c_open and next_close < next_open:
+            if next_body >= 1.2 * avg_body and next_close < c_low:
+                ob_top = float(c_high)
+                ob_bottom = float(c_low)
                 tolerance = 0.1 * (ob_top - ob_bottom)
                 if (ob_bottom - tolerance) <= current_price <= (ob_top + tolerance):
                     return {

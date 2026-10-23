@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 
 def add_indicators(df, atr_period=14, ema_fast=20, ema_mid=50, ema_slow=200, rsi_period=14):
+    if "atr" in df.columns and "ema_slow" in df.columns and "rsi" in df.columns and "adx" in df.columns:
+        return df
     x = df.copy()
     prev_close = x["close"].shift(1)
 
