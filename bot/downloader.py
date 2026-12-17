@@ -7,7 +7,7 @@ from bot.mt5_client import MT5Client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 
-def download_historical_data(symbols=("XAUUSDm", "GBPJPYm"), count=5000, output_dir="data/historical"):
+def download_historical_data(symbols=("XAUUSDm",), count=5000, output_dir="data/historical"):
     os.makedirs(output_dir, exist_ok=True)
     client = MT5Client()
     client.connect()

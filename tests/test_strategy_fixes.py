@@ -205,7 +205,8 @@ class TestStrategyFixes(unittest.TestCase):
         # $10.33 balance at 2.0% risk = $0.21
         cfg_percent = Config(use_percent_risk=True, risk_percent=2.0, max_risk_dollars=1.10)
         self.assertEqual(cfg_percent.effective_max_risk(10.33), 0.21)
-        self.assertEqual(cfg_percent.effective_max_risk(100.00), 2.00)
+        # Percent sizing is bounded by the configured absolute hard cap.
+        self.assertEqual(cfg_percent.effective_max_risk(100.00), 1.10)
 
         # Static risk check:
         cfg_static = Config(use_percent_risk=False, max_risk_dollars=1.10)

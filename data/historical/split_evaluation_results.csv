@@ -1,0 +1,9 @@
+Symbol,Split,Trades,Win Rate (%),Net Profit ($),Profit Factor,Expectancy ($),Max DD ($),Max DD (%),Long WR (%),Short WR (%)
+XAUUSDm,Train (60%),42,50.0,-51.06,0.15,-1.215,51.06,5.11,66.7,47.2
+XAUUSDm,Validation (20%),0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+XAUUSDm,OOS Test (20%),49,57.14,-51.05,0.15,-1.044,51.65,5.17,57.1,57.1
+XAUUSDm,Full Sample,94,53.19,-107.71,0.14,-1.148,107.71,10.77,60.0,51.4
+GBPJPYm,Train (60%),10,50.0,-0.03,0.99,-0.005,2.1,0.21,50.0,0.0
+GBPJPYm,Validation (20%),0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+GBPJPYm,OOS Test (20%),12,16.67,-11.72,0.06,-0.977,11.72,1.17,33.3,11.1
+GBPJPYm,Full Sample,23,34.78,-11.28,0.32,-0.487,13.14,1.31,46.2,20.0

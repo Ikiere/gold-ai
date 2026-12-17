@@ -9,7 +9,7 @@ CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 class NewsFilter:
     """
     Economic Calendar News Filter:
-    Fetches weekly high-impact events for USD, GBP, JPY and blocks trade entry
+    Fetches weekly high-impact events for USD and blocks gold entries
     during volatile news windows (e.g. +/- 15 minutes around high-impact events).
     """
     def __init__(
@@ -68,7 +68,7 @@ class NewsFilter:
             with urllib.request.urlopen(req, timeout=5) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 # Filter to only High-impact events for currencies we care about
-                relevant_currencies = {"USD", "GBP", "JPY", "ALL"}
+                relevant_currencies = {"USD", "ALL"}
                 filtered = []
                 for ev in data:
                     country = str(ev.get("country", "")).upper()

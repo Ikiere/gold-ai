@@ -7,7 +7,7 @@ from bot.backtest import Backtester, BacktestResult
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 
-def run_split_evaluation(symbols=("XAUUSDm", "GBPJPYm")):
+def run_split_evaluation(symbols=("XAUUSDm",)):
     """
     Evaluates strategy across Train, Validation, and Out-of-Sample Test splits.
     Train: 2026-07-07 to 2026-09-08 (60%)
@@ -49,7 +49,7 @@ def run_split_evaluation(symbols=("XAUUSDm", "GBPJPYm")):
     print(df.to_string(index=False))
     return df
 
-def run_parameter_sensitivity(symbols=("XAUUSDm", "GBPJPYm")):
+def run_parameter_sensitivity(symbols=("XAUUSDm",)):
     """
     Tests sensitivity of key parameters:
     1. Entry Score Thresholds (55, 60, 65, 70)
